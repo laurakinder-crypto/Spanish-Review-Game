@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quick Learner | Spanish Game</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f7f7f7; }
+        .game-card {
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            transition: all 0.2s ease-in-out;
+        }
+        .correct-answer { background-color: #10B981 !important; color: white !important; }
+        .incorrect-answer { background-color: #EF4444 !important; color: white !important; }
+        /* Simple wobble animation for wrong answer feedback */
+        @keyframes wobble {
+            0%, 100% { transform: translateX(0); }
+            15% { transform: translateX(-5px); }
+            30% { transform: translateX(5px); }
+            45% { transform: translateX(-3px); }
+            60% { transform: translateX(3px); }
+        }
+        .wobble { animation: wobble 0.6s ease-in-out; }
+        .speaker-button {
+            cursor: pointer;
+            transition: transform 0.1s ease-in-out;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .speaker-button:active {
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <div id="app" class="w-full max-w-lg mx-auto bg-white game-card rounded-2xl p-6 md:p-10">
+
+        <!-- Header and Mode Selector -->
+        <header class="text-center mb-8">
+            <h1 class="text-4xl font-black text-indigo-700">Quick Learner!</h1>
+            <p class="text-gray-500 mt-1">Practice your Spanish Numbers and Alphabet.</p>
+
+            <div class="mt-4 flex justify-center space-x-3">
+                <button id="mode-numbers" class="px-4 py-2 text-sm font-semibold rounded-full transition-colors duration-200 bg-indigo-500 text-white hover:bg-indigo-600">
+                    Numbers (1-10)
+                </button>
+                <button id="mode-alphabet" class="px-4 py-2 text-sm font-semibold rounded-full transition-colors duration-200 bg-gray-200 text-gray-700 hover:bg-gray-300">
+                    Alphabet (A-Z)
+                </button>
+            </div>
+        </header>
+
+        <!-- Scoreboard -->
+        <div class="flex justify-between items-center mb-6 p-3 bg-gray-100 rounded-lg">
+            <span class="text-lg font-bold text-gray-600">Score: <span id="score-display" class="text-indigo-600">0</span></span>
+            <span class="text-lg font-bold text-gray-600">Streak: <span id="streak-display" class="text-emerald-600">0</span></span>
+        </div>
+
+        <!-- Question Area -->
+        <div id="question-area" class="text-center p-6 bg-indigo-50 rounded-xl mb-8 border-4 border-indigo-200">
+            <p id="prompt-text" class="text-xl text-gray-600 font-bold mb-3">Find the digit for:</p>
+            
+            <div id="question-content" class="flex flex-col items-center justify-center min-h-[100px]">
+                <!-- Question Text (Numbers) or Speaker Button (Alphabet) -->
+                <h2 id="question-text" class="text-6xl md:text-8xl font-black text-indigo-700 select-none">...</h2>
+            </div>
+        </div>
+
+        <!-- Answer Buttons -->
+        <div id="choices-container" class="grid grid-cols-2 gap-4">
+            <!-- Buttons will be injected here by JavaScript -->
+        </div>
+
+        <!-- Feedback Message -->
+        <div id="feedback-message" class="mt-6 h-8 text-center text-xl font-bold">
+            <!-- Feedback text will appear here -->
+        </div>
+    </div>
+
+    <script>
+        // --- Game Configuration Data ---
+        const NUMBERS_DATA = [
+            { digit: 1, spanish: "uno" },
+            { digit: 2, spanish: "dos" },
+            { digit: 3, spanish: "tres" },
+            { digit: 4, spanish: "cuatro" },
+            { digit: 5, spanish: "cinco" },
+            { digit: 6, spanish: "seis" },
+            { digit: 7, spanish: "siete" },
+            { digit: 8, spanish: "ocho" },
+            { digit: 9, spanish: "nueve" },
+            { digit: 10, spanish: "diez" },
+        ];
+
+        // Spanish Alphabet
+        const ALPHABET = [
+            'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'Ñ', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z'
+        ];
+
+        // Spanish Phonetic SOUNDS (short syllables that demonstrate the letter's typical pronunciation)
+        const ALPHABET_SOUNDS = {
+            'A': 'a', 'B': 'ba', 'C': 'ca', 'D': 'da', 'E': 'e', 
+            'F': 'fa', 'G': 'ga', 'H': 'a', 'I': 'i', 'J': 'ja', 
+            'K': 'ka', 'L': 'la', 'M': 'ma', 'N': 'na', 'Ñ': 'ña', 
+            'O': 'o', 'P': 'pa', 'Q': 'que', 'R': 'ra', 'S': 'sa', 
+            'T': 'ta', 'U': 'u', 'V': 'va', 'W': 'wa', 'X': 'xa', 
+            'Y': 'ya', 'Z': 'za'
+        };
+
+        // --- DOM Elements ---
+        const scoreDisplay = document.getElementById('score-display');
+        const streakDisplay = document.getElementById('streak-display');
+        const promptText = document.getElementById('prompt-text');
+        const questionText = document.getElementById('question-text');
+        const questionContent = document.getElementById('question-content');
+        const choicesContainer = document.getElementById('choices-container');
+        const feedbackMessage = document.getElementById('feedback-message');
+        const modeNumbersBtn = document.getElementById('mode-numbers');
+        const modeAlphabetBtn = document.getElementById('mode-alphabet');
+        const questionArea = document.getElementById('question-area');
+
+        // --- Game State (Mastery added) ---
+        const MASTERY_THRESHOLD = 2; // Required correct answers for each unique item
+        let score = 0;
+        let streak = 0;
+        let currentMode = 'numbers';
+        let currentAnswer = null;
+        let currentQuestionKey = null; // Key to track mastery state (e.g., '1' or 'A')
+        let masteryState = {};
+        let isNumbersMastered = false;
+        let currentAudio = null;
+        let isAudioLoading = false;
+
+        // --- Utility Functions ---
+
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        function getRandomElement(array) {
+            return array[Math.floor(Math.random() * array.length)];
+        }
+        
+        // --- TTS Helper Functions ---
+        
+        function base64ToArrayBuffer(base64) {
+            const binaryString = window.atob(base64);
+            const len = binaryString.length;
+            const bytes = new Uint8Array(len);
+            for (let i = 0; i < len; i++) {
+                bytes[i] = binaryString.charCodeAt(i);
+            }
+            return bytes.buffer;
+        }
+
+        function writeString(view, offset, string) {
+            for (let i = 0; i < string.length; i++) {
+                view.setUint8(offset + i, string.charCodeAt(i));
+            }
+        }
+
+        // Converts signed 16-bit PCM data to a WAV Blob
+        function pcmToWav(pcm16, sampleRate) {
+            const buffer = new ArrayBuffer(44 + pcm16.length * 2);
+            const view = new DataView(buffer);
+
+            writeString(view, 0, 'RIFF'); /* RIFF identifier */
+            view.setUint32(4, 36 + pcm16.length * 2, true); /* file length */
+            writeString(view, 8, 'WAVE'); /* RIFF type */
+            writeString(view, 12, 'fmt '); /* format chunk identifier */
+            view.setUint32(16, 16, true); /* format chunk length */
+            view.setUint16(20, 1, true); /* sample format (raw) */
+            view.setUint16(22, 1, true); /* channel count */
+            view.setUint32(24, sampleRate, true); /* sample rate */
+            view.setUint32(28, sampleRate * 2, true); /* byte rate */
+            view.setUint16(32, 2, true); /* block align */
+            view.setUint16(34, 16, true); /* bits per sample */
+            writeString(view, 36, 'data'); /* data chunk identifier */
+            view.setUint32(40, pcm16.length * 2, true); /* data chunk length */
+
+            // Write PCM data
+            let offset = 44;
+            for (let i = 0; i < pcm16.length; i++) {
+                view.setInt16(offset + i * 2, pcm16[i], true);
+            }
+
+            return new Blob([view], { type: 'audio/wav' });
+        }
+
+        // Function to call the TTS API with exponential backoff
+        async function getAudioForPhonetic(text, retries = 5) { // Increased retries to 5
+            isAudioLoading = true;
+            const apiKey = ""; 
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${apiKey}`;
+
+            const payload = {
+                contents: [{
+                    parts: [{ text: text }]
+                }],
+                generationConfig: {
+                    responseModalities: ["AUDIO"],
+                    speechConfig: {
+                        // Explicitly set language code for Spanish to improve reliability
+                        languageCode: "es-US",
+                        voiceConfig: {
+                            prebuiltVoiceConfig: { voiceName: "Kore" }
+                        }
+                    }
+                },
+                model: "gemini-2.5-flash-preview-tts"
+            };
+
+            for (let i = 0; i < retries; i++) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        if (response.status === 429 && i < retries - 1) {
+                            const delay = Math.pow(2, i) * 1000;
+                            await new Promise(resolve => setTimeout(resolve, delay));
+                            continue;
+                        }
+                        throw new Error(`API call failed with status: ${response.status}`);
+                    }
+
+                    const result = await response.json();
+                    const part = result?.candidates?.[0]?.content?.parts?.[0];
+                    const audioData = part?.inlineData?.data;
+                    const mimeType = part?.inlineData?.mimeType;
+
+                    // Check for expected structure: audio data, mime type, and correct format ("audio/L16")
+                    if (audioData && mimeType && mimeType.startsWith("audio/L16")) {
+                        const sampleRateMatch = mimeType.match(/rate=(\d+)/);
+                        if (!sampleRateMatch) throw new Error("Could not determine sample rate from MIME type.");
+                        
+                        const sampleRate = parseInt(sampleRateMatch[1], 10);
+                        const pcmData = base64ToArrayBuffer(audioData);
+                        const pcm16 = new Int16Array(pcmData);
+                        const wavBlob = pcmToWav(pcm16, sampleRate);
+                        isAudioLoading = false;
+                        return URL.createObjectURL(wavBlob);
+                    } else {
+                        throw new Error("Invalid audio response structure or data.");
+                    }
+                } catch (error) {
+                    if (i === retries - 1) {
+                        console.error("TTS API Error after all retries:", error);
+                        isAudioLoading = false;
+                        return null;
+                    }
+                }
+            }
+            isAudioLoading = false;
+            return null;
+        }
+
+        // --- Mastery State Management ---
+
+        function initializeMasteryState() {
+            masteryState = {};
+            // Initialize number counts (keys are '1' through '10')
+            NUMBERS_DATA.forEach(n => {
+                masteryState[String(n.digit)] = 0;
+            });
+            // Initialize alphabet counts (keys are the letters themselves)
+            ALPHABET.forEach(letter => {
+                 masteryState[letter] = 0;
+            });
+            isNumbersMastered = false;
+        }
+        
+        function getUnmasteredItems(keys) {
+            return keys.filter(key => masteryState[key] < MASTERY_THRESHOLD);
+        }
+
+        // --- Question Generation Logic ---
+
+        function generateNumbersQuestion() {
+            // Remove any old audio player
+            resetAudioPlayer();
+            questionText.style.display = 'block'; // Ensure text element is visible
+
+            const numberKeys = NUMBERS_DATA.map(n => String(n.digit));
+            const unmasteredKeys = getUnmasteredItems(numberKeys);
+
+            if (unmasteredKeys.length === 0) {
+                isNumbersMastered = true;
+                handleModeSwitch('numbers');
+                return;
+            }
+            
+            const targetDigit = getRandomElement(unmasteredKeys);
+            const target = NUMBERS_DATA.find(n => String(n.digit) === targetDigit);
+            
+            currentQuestionKey = targetDigit;
+            currentAnswer = String(target.digit);
+
+            promptText.textContent = `Find the digit for: (Correct ${masteryState[targetDigit]} / ${MASTERY_THRESHOLD})`;
+            questionText.textContent = target.spanish.toUpperCase();
+
+            const allPossibleChoices = NUMBERS_DATA.map(n => String(n.digit));
+            const choices = [currentAnswer];
+            let distractors = allPossibleChoices.filter(c => c !== currentAnswer);
+
+            shuffleArray(distractors);
+            choices.push(...distractors.slice(0, 3));
+
+            renderChoices(shuffleArray(choices));
+        }
+
+        async function generateAlphabetQuestion() {
+            questionText.style.display = 'none'; // Hide text element for speaker button
+
+            const letterKeys = [...ALPHABET];
+            const unmasteredKeys = getUnmasteredItems(letterKeys);
+            
+            if (unmasteredKeys.length === 0) {
+                handleModeSwitch('alphabet');
+                return;
+            }
+
+            const targetLetter = getRandomElement(unmasteredKeys);
+            // Use the phonetic sound/syllable instead of the letter name
+            const phoneticSound = ALPHABET_SOUNDS[targetLetter];
+            
+            currentQuestionKey = targetLetter;
+            currentAnswer = targetLetter;
+
+            promptText.textContent = `Listen to the letter's sound and choose the correct letter: (Correct ${masteryState[targetLetter]} / ${MASTERY_THRESHOLD})`;
+
+            // 1. Generate audio and set up player
+            renderSpeakerButton('loading');
+            // Pass the sound string (e.g., 'ca', 'ja') to TTS
+            const audioUrl = await getAudioForPhonetic(phoneticSound);
+            
+            if (audioUrl) {
+                setupAudioPlayer(audioUrl);
+            } else {
+                 // --- FALLBACK IMPLEMENTATION ---
+                 // If audio fails, display the phonetic sound in the center of the question box
+                 renderSpeakerButton('fallback', phoneticSound.toUpperCase()); 
+                 feedbackMessage.textContent = "Warning: Audio failed to load. The sound cue is now visible.";
+            }
+
+            // 2. Collect and render choices
+            const choices = [currentAnswer];
+            let distractors = letterKeys.filter(l => l !== currentAnswer);
+
+            shuffleArray(distractors);
+            choices.push(...distractors.slice(0, 3));
+
+            renderChoices(shuffleArray(choices));
+        }
+
+        // --- Audio Player UI and Logic ---
+
+        function renderSpeakerButton(state = 'ready', fallbackText = '') {
+            questionContent.innerHTML = '';
+            
+            if (state === 'loading') {
+                questionContent.innerHTML = `
+                    <div class="flex items-center justify-center space-x-2">
+                        <div class="w-8 h-8 border-4 border-indigo-400 border-t-transparent border-solid rounded-full animate-spin"></div>
+                        <span class="text-xl font-medium text-indigo-700">Loading Audio...</span>
+                    </div>
+                `;
+                return;
+            } else if (state === 'error') {
+                 questionContent.innerHTML = `
+                    <span class="text-xl font-medium text-red-500">❌ Audio Failed to Load</span>
+                `;
+                return;
+            } else if (state === 'fallback') { // New state for text fallback
+                questionContent.innerHTML = `
+                    <div class="text-center">
+                        <span class="text-sm font-medium text-red-500">❌ Audio Unavailable</span>
+                        <h2 class="text-6xl md:text-8xl font-black text-red-700 select-none mt-2">${fallbackText}</h2>
+                    </div>
+                `;
+                return;
+            }
+
+            const speakerButton = document.createElement('button');
+            speakerButton.id = 'speaker-btn';
+            speakerButton.className = 'speaker-button bg-indigo-500 hover:bg-indigo-600 text-white p-4 rounded-full text-4xl shadow-lg';
+            speakerButton.innerHTML = `
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-8 h-8">
+                    <path d="M13.5 4.06c0-1.332-1.465-2.073-2.583-1.49l-7.152 3.82A1.25 1.25 0 0 0 3 7.234v9.532a1.25 1.25 0 0 0 1.765 1.157l7.152-3.82c1.118-.582 2.583-1.323 2.583-2.655V4.06Z" />
+                    <path fill-rule="evenodd" d="M18.98 2.25a.75.75 0 0 0-1.06 0l-1.47 1.47l-.396-.407a.75.75 0 0 0-1.034.11 3.5 3.5 0 0 0-1.745 3.63 3.5 3.5 0 0 0 1.745 3.63.75.75 0 0 0 1.034.11l.395-.406l1.47 1.47a.75.75 0 0 0 1.06 0V2.25Z" clip-rule="evenodd" />
+                </svg>
+            `;
+            speakerButton.addEventListener('click', () => {
+                if (currentAudio) {
+                    currentAudio.play();
+                } else if (!isAudioLoading) {
+                    feedbackMessage.textContent = "Audio is not ready. Try reloading the question.";
+                }
+            });
+            questionContent.appendChild(speakerButton);
+        }
+
+        function setupAudioPlayer(audioUrl) {
+            currentAudio = new Audio(audioUrl);
+            renderSpeakerButton('ready');
+        }
+
+        function resetAudioPlayer() {
+            if (currentAudio) {
+                currentAudio.pause();
+                currentAudio.removeAttribute('src');
+                currentAudio = null;
+            }
+            questionContent.innerHTML = '';
+            questionContent.appendChild(questionText);
+        }
+
+
+        function renderChoices(choices) {
+            choicesContainer.innerHTML = '';
+            choices.forEach(choice => {
+                const button = document.createElement('button');
+                button.textContent = choice;
+                button.value = choice;
+                button.className = 'answer-button bg-white text-indigo-700 border-2 border-indigo-300 hover:bg-indigo-100 active:bg-indigo-200 transition-all duration-150 py-4 text-3xl font-extrabold rounded-xl shadow-md';
+                button.addEventListener('click', handleChoiceClick);
+                choicesContainer.appendChild(button);
+            });
+        }
+        
+        function handleModeSwitch(completedMode) {
+            resetAudioPlayer();
+
+            if (completedMode === 'numbers') {
+                // Numbers mastered, switch to alphabet
+                feedbackMessage.textContent = "Great job! Numbers mastered. Moving to the Alphabet!";
+                setTimeout(() => {
+                    setMode('alphabet');
+                }, 2000);
+            } else if (completedMode === 'alphabet') {
+                // Everything mastered
+                feedbackMessage.textContent = "Congratulations! You have mastered both the Numbers and the Alphabet!";
+                questionText.textContent = "🏆";
+                questionText.style.display = 'block';
+                promptText.textContent = "All sections complete!";
+                choicesContainer.innerHTML = '';
+            }
+        }
+
+        function handleChoiceClick(event) {
+            const selectedValue = event.target.value;
+            const buttons = document.querySelectorAll('.answer-button');
+
+            // Stop audio and disable buttons immediately
+            if (currentAudio) currentAudio.pause();
+            buttons.forEach(btn => btn.disabled = true);
+
+            if (selectedValue === currentAnswer) {
+                event.target.classList.add('correct-answer');
+                feedbackMessage.textContent = "Correct! Well done.";
+                score += 10;
+                streak += 1;
+                questionArea.classList.add('border-emerald-500');
+                questionArea.classList.remove('border-indigo-200');
+                
+                masteryState[currentQuestionKey]++;
+
+            } else {
+                event.target.classList.add('incorrect-answer');
+                feedbackMessage.textContent = "Incorrect! Try to remember this one.";
+                streak = 0;
+                questionArea.classList.add('border-red-500', 'wobble');
+                questionArea.classList.remove('border-indigo-200');
+
+                buttons.forEach(btn => {
+                    if (btn.value === currentAnswer) {
+                        btn.classList.add('correct-answer');
+                    }
+                });
+            }
+
+            scoreDisplay.textContent = score;
+            streakDisplay.textContent = streak;
+
+            setTimeout(() => {
+                resetAudioPlayer();
+                feedbackMessage.textContent = '';
+                questionArea.classList.remove('border-red-500', 'wobble', 'border-emerald-500');
+                questionArea.classList.add('border-indigo-200');
+                
+                if (currentMode === 'numbers' && !isNumbersMastered) {
+                    loadQuestion();
+                } else if (currentMode === 'numbers' && isNumbersMastered) {
+                    handleModeSwitch('numbers');
+                } else {
+                    loadQuestion();
+                }
+            }, 1500);
+        }
+
+        function setMode(mode) {
+            resetAudioPlayer();
+
+            if (mode !== currentMode) {
+                currentMode = mode;
+                score = 0;
+                streak = 0;
+                scoreDisplay.textContent = score;
+                streakDisplay.textContent = streak;
+            }
+
+            modeNumbersBtn.classList.remove('bg-indigo-500', 'text-white', 'bg-gray-200', 'text-gray-700');
+            modeAlphabetBtn.classList.remove('bg-indigo-500', 'text-white', 'bg-gray-200', 'text-gray-700');
+
+            if (mode === 'numbers') {
+                modeNumbersBtn.classList.add('bg-indigo-500', 'text-white');
+                modeAlphabetBtn.classList.add('bg-gray-200', 'text-gray-700');
+            } else {
+                modeAlphabetBtn.classList.add('bg-indigo-500', 'text-white');
+                modeNumbersBtn.classList.add('bg-gray-200', 'text-gray-700');
+            }
+            
+            if (mode === 'alphabet' && !isNumbersMastered) {
+                feedbackMessage.textContent = "Warning: Starting alphabet early will reset your numbers score.";
+            }
+
+            loadQuestion();
+        }
+
+        function loadQuestion() {
+            if (currentMode === 'numbers') {
+                generateNumbersQuestion();
+            } else {
+                generateAlphabetQuestion();
+            }
+        }
+
+        // --- Initialization ---
+
+        function init() {
+            initializeMasteryState();
+            
+            modeNumbersBtn.addEventListener('click', () => {
+                if (currentMode !== 'numbers') {
+                    initializeMasteryState();
+                }
+                setMode('numbers');
+            });
+            
+            modeAlphabetBtn.addEventListener('click', () => {
+                 if (currentMode !== 'alphabet') {
+                    initializeMasteryState();
+                }
+                setMode('alphabet')
+            });
+
+            // Initial game load: always start with numbers
+            setMode('numbers');
+        }
+
+        window.onload = init;
+
+    </script>
+</body>
+</html>
